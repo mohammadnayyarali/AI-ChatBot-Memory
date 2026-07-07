@@ -1,0 +1,91 @@
+version: "3.8"
+
+services:
+  # Backend API Service
+  backend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    container_name: chatbot-backend
+    ports:
+      - "8000:8000"
+    environment:
+      # OpenAI Configuration
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      OPENAI_MAX_TOKENS: ${OPENAI_MAX_TOKENS:-2048}
+      OPENAI_TEMPERATURE: ${OPENAI_TEMPERATURE:-0.7}
+
+      # Application Configuration
+      APP_NAME: AI Chatbot API
+      APP_VERSION: 1.0.0
+      DEBUG: ${DEBUG:-False}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+
+      # Server Configuration
+      HOST: 0.0.0.0
+      PORT: 8000
+      RELOAD: False
+
+      # CORS Configuration
+      # Use localhost for both Docker network and local development
+      # frontend:3000 is the Docker service name for internal communication
+      CORS_ORIGINS: '["http://localhost:3000","http://127.0.0.1:3000","http://frontend:3000"]'
+
+      # Memory Configuration
+      MAX_MEMORY_MESSAGES: ${MAX_MEMORY_MESSAGES:-100}
+      MAX_CONTEXT_TOKENS: ${MAX_CONTEXT_TOKENS:-4000}
+      TOKEN_BUFFER: ${TOKEN_BUFFER:-500}
+
+      # Timeouts
+      REQUEST_TIMEOUT: ${REQUEST_TIMEOUT:-60}
+      OPENAI_TIMEOUT: ${OPENAI_TIMEOUT:-60}
+    restart: unless-stopped
+    networks:
+      - chatbot-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    volumes:
+      # Mount logs (optional)
+      - ./logs:/app/logs
+
+  # Frontend Service
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+    container_name: chatbot-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      # API Configuration
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://backend:8000}
+      NEXT_PUBLIC_API_TIMEOUT: ${NEXT_PUBLIC_API_TIMEOUT:-30000}
+      NEXT_PUBLIC_DEBUG: ${NEXT_PUBLIC_DEBUG:-false}
+
+      # Node Configuration
+      NODE_ENV: production
+    restart: unless-stopped
+    networks:
+      - chatbot-network
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+networks:
+  chatbot-network:
+    driver: bridge
+
+volumes:
+  logs:
+    driver: local
